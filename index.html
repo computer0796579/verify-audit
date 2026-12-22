@@ -1,77 +1,105 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Transfer Desk · Audit log</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f6f3ed;color:#292722;font:15px/1.5 system-ui,sans-serif}main{max-width:1050px;margin:auto;padding:48px 24px}header{display:flex;justify-content:space-between;align-items:end;gap:20px;flex-wrap:wrap}h1,h2,h3,p{margin:0}h1{font-size:clamp(38px,6vw,60px);letter-spacing:-.055em;line-height:1.12;margin:8px 0}h2{font-size:26px;letter-spacing:-.035em}h3{font-size:19px}.eyebrow,th,.label{font:600 11px/1.5 ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase;color:#71695d}.muted{color:#71695d}.actions{display:flex;gap:8px}button{font:inherit;cursor:pointer;border:1px solid #d6cfc3;border-radius:24px;padding:10px 18px;background:#fffdf8;color:inherit}button.primary{background:#91502f;color:white;border-color:#91502f}button:focus-visible,textarea:focus-visible{outline:2px solid #91502f;outline-offset:3px}.panel,.stat{background:#fffdf8;border:1px solid #ded7cb;border-radius:16px}.result{margin-top:30px;padding:22px;display:flex;gap:14px;align-items:start;background:#f9e9e2;border-color:#e7c6b8}.result.pass{background:#e7f1e7;border-color:#b9d3be}.symbol{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:#a7472d;color:white;font-weight:700}.pass .symbol{background:#34704b}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}.stat{padding:16px}.value{font-size:26px;font-weight:650;letter-spacing:-.04em}.panel{margin-top:22px;overflow:hidden}.panel h3,.panel summary{padding:16px 20px}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left}th,td{padding:12px 20px;border-top:1px solid #e5dfd5}td:first-child,td:last-child{font-family:ui-monospace,monospace;font-size:13px}.pill{display:inline-block;border-radius:20px;padding:3px 10px;font-size:12px;background:#f6e7d8;color:#85502d}.missing{background:#f8dfd7;color:#993e28}.ok{background:#e3efdf;color:#326443}summary{cursor:pointer;font-weight:600}textarea{display:block;width:calc(100% - 40px);margin:0 20px 20px;min-height:230px;padding:12px;border:1px solid #d6cfc3;border-radius:8px;background:#f6f3ed;font:13px/1.5 ui-monospace,monospace}.lists{display:grid;grid-template-columns:1fr 1fr;gap:12px}ul{margin:0;padding:0 20px;list-style:none}li{padding:9px 0;border-top:1px solid #ded7cb;font-family:monospace;overflow-wrap:anywhere}.foot{margin-top:20px;font-size:12px;color:#71695d}@media(max-width:600px){main{padding:24px 16px}.stats{grid-template-columns:repeat(2,1fr)}.lists{grid-template-columns:1fr;gap:0}th,td{padding:10px}.result{padding:16px}}
-</style></head><body><main>
-<header><div><div class="eyebrow">Transfer desk</div><h1>Audit log</h1><p class="muted">Compare requested print jobs with files that landed in the report directory.</p></div><div class="actions"><button class="primary" id="open">Open a log</button><button id="sample">Sample</button><input id="file" type="file" accept=".log,.txt,text/plain" hidden></div></header>
-<section class="panel result" id="result" aria-live="polite"></section>
-<div class="stats" id="stats"></div><div id="details"></div>
-<details class="panel"><summary>Paste or edit the log</summary><textarea id="raw" aria-label="Job log text" spellcheck="false"></textarea></details>
-<p class="foot">Log contents are processed locally in your browser.</p>
-</main><script>
-const sample = `request id is HPPRINTER86-2820919 (1 file(s))
-request id is HPPRINTER86-2820921 (1 file(s))
-request id is HPPRINTER86-2820923 (1 file(s))
-request id is HPPRINTER86-2820925 (1 file(s))
-request id is HPPRINTER86-2820927 (1 file(s))
+<html lang="en">
 
-Connected to host
-Multiple Get AUDIT_*.pdf from host to the directory report
-AUDIT_CA024013G_48.pdf
-AUDIT_CA0240200_20.pdf
-AUDIT_CA024053A_48.pdf
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audit log — Transfer Desk</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/theme.css">
+  <style>
+    body {
+      font-family: var(--font-body);
+    }
 
-Transferred 3 files from host
-7160850 bytes in 1 seconds
-`;
-const $=id=>document.getElementById(id);
-let source='Bundled job log';
-function parse(raw){
- let section='request',current=null,bytes=null,duration=null;
- const names=[],ids=[],files=[],byName=new Map();
- for(const rawLine of raw.split(/\r?\n/)){
-  const line=rawLine.trim();
-  if(/connected to host/i.test(line)){section='between';current=null;continue}
-  if(/directory report/i.test(line)){section='transfer';continue}
-  const b=line.match(/^(\d+)\s+bytes in(?:\s+(\d+)\s+seconds?)?/i);
-  if(b){bytes=Number(b[1]);duration=b[2]?Number(b[2]):null}
-  if(section==='request'){
-   if(/^(SEV|AUDIT)_[A-Z0-9_]+$/i.test(line)){names.push(line);current=line;continue}
-   const id=line.match(/request id is\s+(\S+)/i);
-   if(id){ids.push(id[1]);if(current)byName.set(current.toUpperCase(),id[1]);current=null}
-  }else if(section==='transfer'){
-   const f=line.match(/^((?:SEV|AUDIT)_[A-Z0-9_]+)\.pdf$/i);if(f)files.push(f[1])
-  }
- }
- const requested=new Set(names.map(x=>x.toUpperCase())), transferred=new Set(files.map(x=>x.toUpperCase()));
- const rows=names.map(name=>({name,status:transferred.has(name.toUpperCase())?'ok':'missing',id:byName.get(name.toUpperCase())}));
- files.filter(x=>!requested.has(x.toUpperCase())).forEach(name=>rows.push({name,status:'unexpected'}));
- const order={missing:0,unexpected:1,ok:2};rows.sort((a,b)=>order[a.status]-order[b.status]||a.name.localeCompare(b.name));
- const missing=rows.filter(x=>x.status==='missing').length,extra=rows.filter(x=>x.status==='unexpected').length;
- const count=names.length||ids.length;
- return {names,ids,files,rows,missing,extra,count,bytes,duration,passed:count>0&&(names.length?missing===0&&extra===0:count===files.length)};
-}
-function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
-function bytes(n){return n===null?'—':n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(2)+' MB'}
-function render(){
- const r=parse($('raw').value),result=$('result');result.replaceChildren();result.className='panel result'+(r.passed?' pass':'');
- result.append(el('span',r.passed?'✓':'!', 'symbol'));
- const body=el('div');body.append(el('div',source,'eyebrow'),el('h2',r.passed?'Verification passed':'Verification failed'));
- let message=r.names.length?(r.passed?'Every requested file was transferred.':r.missing+' missing, '+r.extra+' unexpected.'):r.count===0?'No request IDs or file names found.':r.passed?'Request count matches the number of transferred files.':Math.abs(r.count-r.files.length)+' '+(r.count>r.files.length?'request(s) have no file':'extra file(s)')+'. Request names are unavailable in this log.';
- body.append(el('p',message));result.append(body);
- const stats=$('stats');stats.replaceChildren();for(const [label,value] of [['Requested',r.count],['Transferred',r.files.length],['Bytes',bytes(r.bytes)],['Duration',r.duration===null?'—':r.duration+'s']]){const s=el('div',undefined,'stat');s.append(el('div',label,'label'),el('div',value,'value'));stats.append(s)}
- const details=$('details');details.replaceChildren();
- if(r.names.length){
- const panel=el('section',undefined,'panel');panel.append(el('h3','File match'));const wrap=el('div',undefined,'scroll'),table=el('table'),head=el('thead'),tr=el('tr');['File','Status','Request ID'].forEach(x=>tr.append(el('th',x)));head.append(tr);table.append(head);const tb=el('tbody');
- for(const row of r.rows){const line=el('tr');line.append(el('td',row.name+'.pdf'));const status=el('td');status.append(el('span',{ok:'Transferred',missing:'Missing',unexpected:'Unexpected'}[row.status],'pill '+row.status));line.append(status,el('td',row.id||'—'));tb.append(line)}
- table.append(tb);wrap.append(table);panel.append(wrap);details.append(panel);
- }else{
- const lists=el('div',undefined,'lists');for(const [title,items] of [['Request IDs',r.ids],['Transferred files',r.files.map(x=>x+'.pdf')]]){const panel=el('section',undefined,'panel');panel.append(el('h3',title+' ('+items.length+')'));const list=el('ul');for(const item of items)list.append(el('li',item));if(!items.length)list.append(el('li','None found.'));panel.append(list);lists.append(panel)}details.append(lists)
- }
-}
-$('open').onclick=()=>$('file').click();
-$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{$('raw').value=await f.text();source=f.name;render()}catch{source='Unable to read log';render()}e.target.value=''};
-$('sample').onclick=()=>{$('raw').value=sample;source='Bundled job log';render()};
-$('raw').oninput=()=>{source='Edited log';render()};
-$('raw').value=sample;render();
-</script></body></html>
+    h1,
+    h2,
+    h3 {
+      font-family: var(--font-heading);
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+    }
+
+    details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details[open] .chevron {
+      transform: rotate(90deg);
+    }
+
+  </style>
+</head>
+
+<body class="bg-[var(--color-bg)] text-[var(--color-text)] antialiased">
+  <main class="mx-auto max-w-[1094px] px-[26px] pt-[27px] pb-4 max-sm:px-4 max-sm:pt-5">
+    <header>
+      <div class="mono text-[10px] font-semibold tracking-[0.15em] text-[var(--color-muted)]">TRANSFER DESK</div>
+      <div class="mt-[17px] flex items-end justify-between gap-5 max-sm:flex-col max-sm:items-start">
+        <div>
+          <h1 class="text-[60px] font-bold leading-[0.95] tracking-[-0.055em] max-sm:text-[48px]">Audit log</h1>
+          <p class="mt-[12px] text-[15px] leading-5 text-[var(--color-muted)]">Compare requested print jobs with files that landed in the report directory.</p>
+        </div>
+        <div class="flex shrink-0 gap-2 pb-[1px]">
+          <button id="open-button" class="rounded-full bg-[var(--color-primary)] px-[19px] py-[12px] text-[14px] font-medium text-[var(--color-primary-contrast)] transition hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">Open a log</button>
+          <input id="file-input" type="file" accept=".log,.txt,.json,text/plain,application/json" class="hidden">
+          <button id="sample-button" class="rounded-full border border-[var(--color-border)] bg-[var(--color-surface)] px-[19px] py-[11px] text-[14px] transition hover:bg-white">Sample</button>
+        </div>
+      </div>
+    </header>
+
+    <section id="status" aria-live="polite" class="mt-[22px] flex min-h-[124px] gap-[14px] rounded-[var(--radius)] border border-[var(--color-danger-border)] bg-[var(--color-danger-bg)] px-[22px] py-[22px]">
+      <div id="status-icon" class="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[var(--color-danger)] text-[16px] font-bold text-white">!</div>
+      <div class="pt-[1px]">
+        <div class="mono text-[10px] font-semibold tracking-[0.12em] text-[var(--color-muted)]">BUNDLED JOB LOG</div>
+        <h2 id="status-title" class="mt-[7px] text-[24px] font-bold leading-[1.1] tracking-[-0.035em]">Verification failed</h2>
+        <p id="status-message" class="mt-[6px] text-[14px] leading-5">Request count (5) differs from transferred file count (3). Filenames cannot be matched.</p>
+      </div>
+    </section>
+
+    <section aria-label="Log summary" class="mt-[14px] grid grid-cols-4 gap-[12px] max-sm:grid-cols-2">
+      <div class="rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[16px]">
+        <div class="mono text-[10px] font-semibold tracking-[0.12em] text-[var(--color-muted)]">REQUESTED</div>
+        <div id="requested-count" class="mt-[7px] text-[24px] font-bold leading-7">5</div>
+      </div>
+      <div class="rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[16px]">
+        <div class="mono text-[10px] font-semibold tracking-[0.12em] text-[var(--color-muted)]">TRANSFERRED</div>
+        <div id="transferred-count" class="mt-[7px] text-[24px] font-bold leading-7">3</div>
+      </div>
+      <div class="rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[16px]">
+        <div class="mono text-[10px] font-semibold tracking-[0.12em] text-[var(--color-muted)]">BYTES</div>
+        <div id="bytes" class="mt-[7px] text-[24px] font-bold leading-7">6.83 MB</div>
+      </div>
+      <div class="rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[16px] py-[16px]">
+        <div class="mono text-[10px] font-semibold tracking-[0.12em] text-[var(--color-muted)]">DURATION</div>
+        <div id="duration" class="mt-[7px] text-[24px] font-bold leading-7">1s</div>
+      </div>
+    </section>
+
+    <section class="mt-[22px] grid grid-cols-2 gap-[12px] max-sm:grid-cols-1">
+      <div class="min-h-[270px] rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[20px] pt-[17px] pb-[10px]">
+        <h2 id="requests-title" class="text-[19px] font-bold tracking-[-0.025em]">Request IDs (5)</h2>
+        <ul id="requests-list" class="mono mt-[15px] text-[13px]"></ul>
+      </div>
+      <div class="min-h-[270px] rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)] px-[20px] pt-[17px] pb-[10px]">
+        <h2 id="files-title" class="text-[19px] font-bold tracking-[-0.025em]">Transferred files (3)</h2>
+        <ul id="files-list" class="mono mt-[15px] text-[13px]"></ul>
+      </div>
+    </section>
+
+    <details id="editor" class="mt-[22px] rounded-[var(--radius)] border border-[var(--color-border)] bg-[var(--color-surface)]">
+      <summary class="flex cursor-pointer list-none items-center gap-[9px] px-[20px] py-[17px] text-[14px] font-medium"><span class="chevron inline-block text-[11px] transition-transform">▶</span> Paste or edit the log</summary>
+      <div class="border-t border-[var(--color-border)] px-5 pb-5 pt-4">
+        <label for="log-input" class="mb-2 block text-sm text-[var(--color-muted)]">Paste a log below, then run the audit.</label>
+        <textarea id="log-input" spellcheck="false" class="mono min-h-[220px] w-full resize-y rounded-xl border border-[var(--color-border)] bg-white p-3 text-[13px] leading-6 outline-none focus:border-[var(--color-primary)]"></textarea>
+        <div class="mt-3 flex flex-wrap items-center gap-3"><button id="audit-button" class="rounded-full bg-[var(--color-primary)] px-5 py-2.5 text-sm font-medium text-white hover:opacity-90">Run audit</button><span class="text-xs text-[var(--color-muted)]">Supports plain text or JSON logs.</span></div>
+      </div>
+    </details>
+    <footer class="mt-[21px] text-[12px] text-[var(--color-muted)]">Log contents are processed locally in your browser.</footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+
+</html>
