@@ -1,0 +1,32 @@
+name: Transfer Desk tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verification-tests:
+    name: Three-state verification tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          package-manager-cache: false
+
+      - name: Check required files
+        run: |
+          test -f transfer_desk_tested.html
+          test -f transfer_parser.test.js
+
+      - name: Run automated verification tests
+        run: node --test transfer_parser.test.js
